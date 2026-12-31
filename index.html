@@ -1,0 +1,1386 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RYPR — Wave Field</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    :root {
+      --bg-obsidian: #08080a;
+      --surface-panel: rgba(12, 12, 15, 0.74);
+      --border-gold: rgba(212, 175, 119, 0.18);
+      --border-gold-strong: rgba(212, 175, 119, 0.48);
+      --gold: #d4af77;
+      --gold-bright: #f1dfbf;
+      --gold-muted: #9a8059;
+      --text-primary: #f2ece1;
+      --text-secondary: rgba(242, 236, 225, 0.62);
+      --text-dim: rgba(242, 236, 225, 0.38);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-obsidian);
+      color: var(--text-primary);
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    /* Subtle edge vignette for matte studio depth */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(
+        ellipse at 50% 52%,
+        rgba(8, 8, 10, 0) 48%,
+        rgba(8, 8, 10, 0.42) 82%,
+        rgba(8, 8, 10, 0.85) 100%
+      );
+      z-index: 2;
+    }
+
+    /* Header Brand Lockup */
+    .brand-lockup {
+      position: fixed;
+      top: 26px;
+      left: 28px;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      flex-shrink: 0;
+      filter: drop-shadow(0 0 12px rgba(212, 175, 119, 0.16));
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .brand-title {
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.34em;
+      color: var(--gold-bright);
+      line-height: 1;
+    }
+
+    .brand-subtitle {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 10px;
+      letter-spacing: 0.22em;
+      color: var(--gold-muted);
+      text-transform: uppercase;
+    }
+
+    /* Top-right minimal telemetry */
+    .telemetry-strip {
+      position: fixed;
+      top: 26px;
+      right: 28px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .telemetry-badge {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--surface-panel);
+      border: 1px solid var(--border-gold);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+      pointer-events: none;
+    }
+
+    .metric strong {
+      color: var(--gold-bright);
+      font-weight: 500;
+      margin-left: 4px;
+    }
+
+    .divider-dot {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: var(--border-gold-strong);
+    }
+
+    .panel-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--surface-panel);
+      border: 1px solid var(--border-gold);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--gold-bright);
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: border-color 0.25s ease, background 0.25s ease;
+    }
+
+    .panel-toggle-btn:hover {
+      border-color: var(--border-gold-strong);
+      background: rgba(24, 21, 16, 0.88);
+    }
+
+    .panel-toggle-btn svg {
+      width: 12px;
+      height: 12px;
+    }
+
+    /* Right Control Drawer */
+    .control-panel {
+      position: fixed;
+      top: 76px;
+      right: 28px;
+      width: 284px;
+      z-index: 10;
+      background: var(--surface-panel);
+      border: 1px solid var(--border-gold);
+      border-radius: 14px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      padding: 18px;
+      box-shadow:
+        0 20px 50px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 rgba(241, 223, 191, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      transform-origin: top right;
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+
+    .control-panel.collapsed {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.97);
+      pointer-events: none;
+    }
+
+    .panel-section {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .section-label {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 9.5px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--gold-muted);
+    }
+
+    .pill-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .pill-btn {
+      padding: 7px 6px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(212, 175, 119, 0.14);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 400;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: all 0.22s ease;
+      white-space: nowrap;
+    }
+
+    .pill-btn:hover {
+      border-color: rgba(212, 175, 119, 0.36);
+      color: var(--text-primary);
+    }
+
+    .pill-btn.active {
+      background: linear-gradient(
+        180deg,
+        rgba(212, 175, 119, 0.22) 0%,
+        rgba(212, 175, 119, 0.1) 100%
+      );
+      border-color: rgba(212, 175, 119, 0.56);
+      color: var(--gold-bright);
+      font-weight: 500;
+      box-shadow: 0 0 14px rgba(212, 175, 119, 0.08);
+    }
+
+    .hairline {
+      height: 1px;
+      background: linear-gradient(
+        90deg,
+        rgba(212, 175, 119, 0.04),
+        rgba(212, 175, 119, 0.22),
+        rgba(212, 175, 119, 0.04)
+      );
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .slider-value {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 10.5px;
+      color: var(--gold-bright);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(212, 175, 119, 0.18);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #f6e7cb, #b98f52);
+      border: 1.5px solid #0b0b0e;
+      box-shadow: 0 0 0 2px rgba(212, 175, 119, 0.28);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.14);
+      box-shadow: 0 0 0 4px rgba(212, 175, 119, 0.2);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #f6e7cb, #b98f52);
+      border: 1.5px solid #0b0b0e;
+      box-shadow: 0 0 0 2px rgba(212, 175, 119, 0.28);
+      cursor: pointer;
+    }
+
+    .action-row {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr 0.85fr;
+      gap: 6px;
+    }
+
+    .action-btn {
+      padding: 8px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(212, 175, 119, 0.22);
+      background: rgba(255, 255, 255, 0.025);
+      color: var(--text-primary);
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .action-btn:hover {
+      border-color: var(--border-gold-strong);
+      background: rgba(212, 175, 119, 0.12);
+    }
+
+    .action-btn.primary {
+      border-color: rgba(212, 175, 119, 0.5);
+      background: linear-gradient(
+        180deg,
+        rgba(212, 175, 119, 0.24),
+        rgba(170, 128, 69, 0.14)
+      );
+      color: var(--gold-bright);
+      font-weight: 500;
+    }
+
+    .action-btn.primary:hover {
+      background: linear-gradient(
+        180deg,
+        rgba(212, 175, 119, 0.34),
+        rgba(170, 128, 69, 0.22)
+      );
+    }
+
+    /* Bottom hint bar */
+    .interaction-hint {
+      position: fixed;
+      bottom: 24px;
+      left: 28px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      pointer-events: none;
+    }
+
+    .hint-pulse {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--gold);
+      box-shadow: 0 0 8px rgba(212, 175, 119, 0.65);
+    }
+
+    .domain-tag {
+      position: fixed;
+      bottom: 24px;
+      right: 28px;
+      z-index: 10;
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      color: var(--text-dim);
+      text-decoration: none;
+      transition: color 0.2s ease;
+    }
+
+    .domain-tag:hover {
+      color: var(--gold-bright);
+    }
+
+    /* Fallback if WebGL unavailable */
+    .webgl-fallback {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 32px;
+      background: var(--bg-obsidian);
+      color: var(--text-secondary);
+      z-index: 100;
+    }
+
+    @media (max-width: 768px) {
+      .brand-lockup {
+        top: 18px;
+        left: 18px;
+        gap: 10px;
+      }
+
+      .brand-mark {
+        width: 32px;
+        height: 32px;
+      }
+
+      .brand-title {
+        font-size: 15px;
+      }
+
+      .telemetry-strip {
+        top: 18px;
+        right: 18px;
+      }
+
+      .telemetry-badge {
+        display: none;
+      }
+
+      .control-panel {
+        top: auto;
+        bottom: 58px;
+        right: 16px;
+        left: 16px;
+        width: auto;
+        padding: 16px;
+        transform-origin: bottom center;
+      }
+
+      .interaction-hint {
+        bottom: 18px;
+        left: 18px;
+        right: 18px;
+        font-size: 9px;
+      }
+
+      .domain-tag {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container" aria-label="RYPR Wave Field Interactive 3D Canvas"></div>
+  <div class="vignette"></div>
+
+  <!-- Brand Lockup -->
+  <header class="brand-lockup">
+    <svg class="brand-mark" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect x="1.5" y="1.5" width="37" height="37" rx="8" stroke="rgba(212,175,119,0.34)" stroke-width="1" />
+      <path d="M7 22.5C11.2 17 15.2 17 19.5 22.5C23.8 28 28.3 28 33 21.5" stroke="#d4af77" stroke-width="1.6" stroke-linecap="round" />
+      <path d="M7 16.5C11.2 11 15.2 11 19.5 16.5C23.8 22 28.3 22 33 15.5" stroke="#f1dfbf" stroke-width="1.2" stroke-linecap="round" stroke-opacity="0.72" />
+      <path d="M10 27.5C13.6 24.4 16.5 24.4 20 27.5C23.5 30.6 26.8 30.6 30 27.2" stroke="#9a8059" stroke-width="1" stroke-linecap="round" />
+    </svg>
+    <div class="brand-text">
+      <div class="brand-title">RYPR</div>
+      <div class="brand-subtitle">Wave Field · Gerstner Shader</div>
+    </div>
+  </header>
+
+  <!-- Top-Right Telemetry & Drawer Toggle -->
+  <div class="telemetry-strip">
+    <div class="telemetry-badge">
+      <span class="metric">FPS<strong id="stat-fps">60</strong></span>
+      <span class="divider-dot"></span>
+      <span class="metric">H<sub>peak</sub><strong id="stat-peak">0.63m</strong></span>
+      <span class="divider-dot"></span>
+      <span class="metric">RIPPLES<strong id="stat-ripples">0</strong></span>
+    </div>
+    <button id="toggle-panel" class="panel-toggle-btn" type="button" aria-expanded="true">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+        <path d="M2 4h12M2 8h12M2 12h12" />
+        <circle cx="5.5" cy="4" r="1.4" fill="#0c0c0f" />
+        <circle cx="10.5" cy="8" r="1.4" fill="#0c0c0f" />
+        <circle cx="6.5" cy="12" r="1.4" fill="#0c0c0f" />
+      </svg>
+      <span>Kontrol</span>
+    </button>
+  </div>
+
+  <!-- Parameter Control Panel -->
+  <aside id="control-panel" class="control-panel" aria-label="Wave Field Controls">
+    <div class="panel-section">
+      <div class="section-label">Preset Cuaca</div>
+      <div class="pill-group" role="group" aria-label="Preset Cuaca">
+        <button class="pill-btn" data-preset="calm" type="button">Calm River</button>
+        <button class="pill-btn active" data-preset="swell" type="button">Swell</button>
+        <button class="pill-btn" data-preset="storm" type="button">Storm</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="section-label">Mode Visual</div>
+      <div class="pill-group" role="group" aria-label="Mode Visual">
+        <button class="pill-btn active" data-mode="solid" type="button">Solid</button>
+        <button class="pill-btn" data-mode="topography" type="button">Topography</button>
+        <button class="pill-btn" data-mode="wireframe" type="button">Wireframe</button>
+      </div>
+    </div>
+
+    <div class="hairline"></div>
+
+    <div class="panel-section">
+      <div class="slider-row">
+        <div class="slider-header">
+          <label for="slider-height">Ketinggian Gelombang</label>
+          <span id="val-height" class="slider-value">0.72</span>
+        </div>
+        <input id="slider-height" type="range" min="0.10" max="1.35" step="0.01" value="0.72" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-header">
+          <label for="slider-speed">Kecepatan Arus</label>
+          <span id="val-speed" class="slider-value">0.95x</span>
+        </div>
+        <input id="slider-speed" type="range" min="0.00" max="2.20" step="0.05" value="0.95" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-header">
+          <label for="slider-wind">Arah Angin</label>
+          <span id="val-wind" class="slider-value">28°</span>
+        </div>
+        <input id="slider-wind" type="range" min="0" max="360" step="1" value="28" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-header">
+          <label for="slider-gold">Intensitas Emas</label>
+          <span id="val-gold" class="slider-value">1.00</span>
+        </div>
+        <input id="slider-gold" type="range" min="0.20" max="1.60" step="0.02" value="1.00" />
+      </div>
+    </div>
+
+    <div class="hairline"></div>
+
+    <div class="action-row">
+      <button id="btn-pulse" class="action-btn primary" type="button">Picu Riak</button>
+      <button id="btn-pause" class="action-btn" type="button">Pause</button>
+      <button id="btn-reset" class="action-btn" type="button">Reset</button>
+    </div>
+  </aside>
+
+  <!-- Bottom Interaction Hints -->
+  <div class="interaction-hint">
+    <span class="hint-pulse"></span>
+    <span>Kursor: riak · Klik: impuls · Drag: orbit · Scroll: zoom · Spasi: pause · H: kontrol</span>
+  </div>
+  <a class="domain-tag" href="https://www.rypr.web.id" target="_blank" rel="noopener noreferrer">WWW.RYPR.WEB.ID</a>
+
+  <div id="webgl-fallback" class="webgl-fallback">
+    <div>
+      <p style="color:#f1dfbf; font-family:'Cinzel',serif; letter-spacing:0.2em; margin-bottom:10px;">WEBGL UNAVAILABLE</p>
+      <p style="font-size:13px;">Browser atau perangkat Anda belum mengaktifkan akselerasi WebGL untuk menampilkan simulasi RYPR Wave Field.</p>
+    </div>
+  </div>
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const MAX_RIPPLES = 16;
+    const BG_HEX = 0x08080a;
+    const INITIAL_CAM_POS = new THREE.Vector3(13.5, 7.2, 15.8);
+    const INITIAL_TARGET = new THREE.Vector3(0, -0.35, 0);
+
+    const PRESETS = {
+      calm: { height: 0.34, speed: 0.58, wind: 16, gold: 0.88 },
+      swell: { height: 0.72, speed: 0.95, wind: 28, gold: 1.00 },
+      storm: { height: 1.24, speed: 1.60, wind: 54, gold: 1.28 }
+    };
+
+    const MODES = {
+      solid: { topo: 0.0, wire: 0.0 },
+      topography: { topo: 1.0, wire: 0.0 },
+      wireframe: { topo: 0.0, wire: 1.0 }
+    };
+
+    // Target parameters (UI-driven) vs smoothed current values (rendered)
+    const targetParams = {
+      height: PRESETS.swell.height,
+      speed: PRESETS.swell.speed,
+      windDeg: PRESETS.swell.wind,
+      gold: PRESETS.swell.gold,
+      topo: 0.0,
+      wire: 0.0
+    };
+
+    const currentParams = {
+      height: PRESETS.swell.height,
+      speed: PRESETS.swell.speed,
+      windRad: THREE.MathUtils.degToRad(PRESETS.swell.wind),
+      gold: PRESETS.swell.gold,
+      topo: 0.0,
+      wire: 0.0
+    };
+
+    let isPaused = false;
+    let simTime = 0;        // Wall-clock simulation time for ripple ring aging
+    let wavePhaseTime = 0;  // Speed-integrated time so speed slider never causes jumps
+    let lastRippleEmit = 0;
+    let lastEmitXZ = new THREE.Vector2(999, 999);
+    let rippleCursor = 0;
+    let camResetting = false;
+
+    const rippleArray = Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4(0, 0, -100, 0));
+
+    // DOM References
+    const container = document.getElementById("canvas-container");
+    const fallbackEl = document.getElementById("webgl-fallback");
+    const panelEl = document.getElementById("control-panel");
+    const togglePanelBtn = document.getElementById("toggle-panel");
+    const presetBtns = Array.from(document.querySelectorAll("[data-preset]"));
+    const modeBtns = Array.from(document.querySelectorAll("[data-mode]"));
+    const sliderHeight = document.getElementById("slider-height");
+    const sliderSpeed = document.getElementById("slider-speed");
+    const sliderWind = document.getElementById("slider-wind");
+    const sliderGold = document.getElementById("slider-gold");
+    const valHeight = document.getElementById("val-height");
+    const valSpeed = document.getElementById("val-speed");
+    const valWind = document.getElementById("val-wind");
+    const valGold = document.getElementById("val-gold");
+    const btnPulse = document.getElementById("btn-pulse");
+    const btnPause = document.getElementById("btn-pause");
+    const btnReset = document.getElementById("btn-reset");
+    const statFps = document.getElementById("stat-fps");
+    const statPeak = document.getElementById("stat-peak");
+    const statRipples = document.getElementById("stat-ripples");
+
+    // Auto-collapse control panel on small viewports
+    if (window.innerWidth <= 768) {
+      panelEl.classList.add("collapsed");
+      togglePanelBtn.setAttribute("aria-expanded", "false");
+    }
+
+    // Renderer Initialization
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance"
+      });
+    } catch (err) {
+      fallbackEl.style.display = "flex";
+      throw err;
+    }
+
+    const dpr = Math.min(window.devicePixelRatio, 2);
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(BG_HEX, 1);
+    container.appendChild(renderer.domElement);
+
+    // Scene & Camera
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(BG_HEX);
+
+    const camera = new THREE.PerspectiveCamera(
+      42,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      140
+    );
+    camera.position.copy(INITIAL_CAM_POS);
+
+    // OrbitControls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.copy(INITIAL_TARGET);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.enablePan = false;
+    controls.minDistance = 6.5;
+    controls.maxDistance = 36;
+    controls.minPolarAngle = 0.14;
+    controls.maxPolarAngle = Math.PI * 0.465;
+    controls.update();
+
+    controls.addEventListener("start", () => {
+      camResetting = false;
+    });
+
+    // Shared GLSL Uniforms
+    const sharedUniforms = {
+      uTime: { value: 0 },
+      uWaveTime: { value: 0 },
+      uHeight: { value: currentParams.height },
+      uWindAngle: { value: currentParams.windRad },
+      uGoldIntensity: { value: currentParams.gold },
+      uTopographyMix: { value: currentParams.topo },
+      uWireMix: { value: currentParams.wire },
+      uRipples: { value: rippleArray },
+      uCursorPos: { value: new THREE.Vector2(0, 0) },
+      uCursorActive: { value: 0.0 }
+    };
+
+    // Shared Gerstner Vertex Shader
+    const waveVertexShader = /* glsl */ `
+      #define MAX_RIPPLES 16
+
+      uniform float uTime;
+      uniform float uWaveTime;
+      uniform float uHeight;
+      uniform float uWindAngle;
+      uniform vec4 uRipples[MAX_RIPPLES];
+
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      varying float vElevation;
+      varying float vSteepFactor;
+      varying float vRippleEnergy;
+
+      vec2 rot2(vec2 v, float angle) {
+        float s = sin(angle);
+        float c = cos(angle);
+        return vec2(v.x * c - v.y * s, v.x * s + v.y * c);
+      }
+
+      // GPU Gems Gerstner wave with exact tangent/binormal accumulation
+      vec3 gerstnerWave(
+        vec4 wave,
+        vec3 p,
+        float time,
+        float heightScale,
+        inout vec3 tangent,
+        inout vec3 binormal,
+        inout float crestAccum
+      ) {
+        float steepness = wave.z * clamp(heightScale, 0.0, 1.40);
+        float wavelength = wave.w;
+        float k = 6.28318530718 / wavelength;
+        float c = sqrt(9.81 / k);
+        vec2 d = normalize(wave.xy);
+        float f = k * (dot(d, p.xz) - c * time);
+        float a = steepness / k;
+
+        float sinF = sin(f);
+        float cosF = cos(f);
+
+        tangent += vec3(
+          -d.x * d.x * (steepness * sinF),
+           d.x * (steepness * cosF),
+          -d.x * d.y * (steepness * sinF)
+        );
+
+        binormal += vec3(
+          -d.x * d.y * (steepness * sinF),
+           d.y * (steepness * cosF),
+          -d.y * d.y * (steepness * sinF)
+        );
+
+        crestAccum += max(sinF, 0.0) * wave.z;
+
+        return vec3(
+          d.x * (a * cosF),
+          a * sinF,
+          d.y * (a * cosF)
+        );
+      }
+
+      void main() {
+        vec3 restPos = position;
+        vec3 disp = vec3(0.0);
+        vec3 tangent = vec3(1.0, 0.0, 0.0);
+        vec3 binormal = vec3(0.0, 0.0, 1.0);
+        float crestAccum = 0.0;
+
+        // 6-layer superposition (sum of base steepness = 0.68 -> loop-free even at Storm)
+        disp += gerstnerWave(vec4(rot2(vec2( 1.00,  0.12), uWindAngle), 0.22, 13.50), restPos, uWaveTime, uHeight, tangent, binormal, crestAccum);
+        disp += gerstnerWave(vec4(rot2(vec2( 0.82,  0.56), uWindAngle), 0.16,  8.40), restPos, uWaveTime, uHeight, tangent, binormal, crestAccum);
+        disp += gerstnerWave(vec4(rot2(vec2( 0.91, -0.41), uWindAngle), 0.12,  5.60), restPos, uWaveTime, uHeight, tangent, binormal, crestAccum);
+        disp += gerstnerWave(vec4(rot2(vec2( 0.45,  0.89), uWindAngle), 0.08,  3.70), restPos, uWaveTime, uHeight, tangent, binormal, crestAccum);
+        disp += gerstnerWave(vec4(rot2(vec2( 0.58, -0.81), uWindAngle), 0.06,  2.45), restPos, uWaveTime, uHeight, tangent, binormal, crestAccum);
+        disp += gerstnerWave(vec4(rot2(vec2( 0.98, -0.22), uWindAngle), 0.04,  1.55), restPos, uWaveTime, uHeight, tangent, binormal, crestAccum);
+
+        // Multi-source expanding cursor ripple rings with analytic slope derivatives
+        float rippleSum = 0.0;
+        float rippleSlopeX = 0.0;
+        float rippleSlopeZ = 0.0;
+        float rippleEnergy = 0.0;
+
+        for (int i = 0; i < MAX_RIPPLES; i++) {
+          vec4 r = uRipples[i];
+          float age = uTime - r.z;
+          if (r.w > 0.001 && age >= 0.0 && age < 6.0) {
+            vec2 diff = restPos.xz - r.xy;
+            float dist = length(diff);
+            float radius = age * 4.35;
+            float band = dist - radius;
+            float env = exp(-band * band * 0.42);
+            float fade = exp(-age * 0.62) * exp(-dist * 0.05) * r.w;
+            float freq = 3.25;
+            float phase = band * freq;
+
+            float h = sin(phase) * env * fade * 0.36;
+            float dHdDist = (cos(phase) * freq - sin(phase) * 0.84 * band) * env * fade * 0.36;
+            vec2 dir = dist > 0.0001 ? diff / dist : vec2(0.0);
+
+            rippleSum += h;
+            rippleSlopeX += dHdDist * dir.x;
+            rippleSlopeZ += dHdDist * dir.y;
+            rippleEnergy += env * fade;
+          }
+        }
+
+        rippleSum = clamp(rippleSum, -0.78, 0.78);
+        vec3 finalPos = restPos + disp;
+        finalPos.y += rippleSum;
+
+        tangent.y += clamp(rippleSlopeX, -1.2, 1.2);
+        binormal.y += clamp(rippleSlopeZ, -1.2, 1.2);
+
+        // cross(binormal, tangent) yields +Y upward normal
+        vec3 N = normalize(cross(binormal, tangent));
+        vec4 worldPosition = modelMatrix * vec4(finalPos, 1.0);
+
+        vWorldPos = worldPosition.xyz;
+        vNormal = N;
+        vElevation = finalPos.y;
+        vSteepFactor = clamp(crestAccum * 1.65, 0.0, 1.0);
+        vRippleEnergy = clamp(rippleEnergy, 0.0, 1.6);
+
+        gl_Position = projectionMatrix * viewMatrix * worldPosition;
+      }
+    `;
+
+    // Solid Obsidian + Champagne Gold + Topography Fragment Shader
+    const solidFragmentShader = /* glsl */ `
+      uniform float uTime;
+      uniform float uGoldIntensity;
+      uniform float uTopographyMix;
+      uniform float uWireMix;
+      uniform vec2 uCursorPos;
+      uniform float uCursorActive;
+
+      varying vec3 vWorldPos;
+      varying vec3 vNormal;
+      varying float vElevation;
+      varying float vSteepFactor;
+      varying float vRippleEnergy;
+
+      vec3 acesToneMap(vec3 x) {
+        const float a = 2.51;
+        const float b = 0.03;
+        const float c = 2.43;
+        const float d = 0.59;
+        const float e = 0.14;
+        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+      }
+
+      void main() {
+        vec3 N = normalize(vNormal);
+
+        // Ultra-subtle high-frequency brushed micro-ripple for fluid matte realism
+        float micro1 = sin(vWorldPos.x * 5.2 + vWorldPos.z * 3.1 + uTime * 0.9);
+        float micro2 = cos(vWorldPos.x * 3.4 - vWorldPos.z * 6.3 - uTime * 0.7);
+        N = normalize(N + vec3(micro1 * 0.018, 0.0, micro2 * 0.018));
+
+        vec3 V = normalize(cameraPosition - vWorldPos);
+
+        // Studio lighting: warm champagne key + cool muted obsidian rim fill
+        vec3 keyDir = normalize(vec3(0.54, 0.42, -0.73));
+        vec3 fillDir = normalize(vec3(-0.78, 0.28, 0.55));
+        vec3 HKey = normalize(keyDir + V);
+        vec3 HFill = normalize(fillDir + V);
+
+        float diffKey = max(dot(N, keyDir), 0.0);
+        float diffFill = max(dot(N, fillDir), 0.0);
+
+        float specTight = pow(max(dot(N, HKey), 0.0), 68.0);
+        float specBroad = pow(max(dot(N, HKey), 0.0), 14.0);
+        float specFill = pow(max(dot(N, HFill), 0.0), 22.0);
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
+
+        // Palette in linear space
+        vec3 obsidianBase = vec3(0.0055, 0.0055, 0.0072);
+        vec3 obsidianSlope = vec3(0.024, 0.020, 0.016);
+        vec3 bronzeDeep = vec3(0.32, 0.21, 0.085);
+        vec3 champagne = vec3(0.80, 0.59, 0.29);
+        vec3 champagneBright = vec3(1.18, 0.98, 0.69);
+        vec3 coolRim = vec3(0.06, 0.065, 0.078);
+
+        float slopeMask = smoothstep(0.0, 0.34, 1.0 - N.y);
+        float elevMask = smoothstep(-0.35, 0.68, vElevation);
+        float crestRibbon = pow(clamp(elevMask * 0.68 + vSteepFactor * 0.52, 0.0, 1.0), 2.15);
+
+        // Base matte black sculptural body
+        vec3 color = mix(obsidianBase, obsidianSlope, diffKey * 0.65 + slopeMask * 0.35);
+        color += coolRim * diffFill * 0.34 + vec3(0.09, 0.095, 0.11) * specFill * 0.12;
+
+        // Burnished champagne gold highlights (dimmed smoothly in Wireframe mode so grid pops)
+        float solidGoldScale = uGoldIntensity * mix(1.0, 0.16, uWireMix);
+
+        vec3 crestTint = mix(bronzeDeep, champagne, clamp(crestRibbon * 1.15, 0.0, 1.0));
+        color += crestTint * crestRibbon * 0.24 * solidGoldScale;
+        color += champagne * fresnel * (0.28 + elevMask * 0.36) * solidGoldScale;
+        color += champagne * specBroad * 0.26 * solidGoldScale;
+        color += champagneBright * specTight * 1.25 * solidGoldScale;
+
+        // Active cursor magnetic shimmer & expanding ring luminescence
+        float cDist = length(vWorldPos.xz - uCursorPos);
+        float cursorGlow = exp(-cDist * cDist * 0.22) * uCursorActive;
+        color += champagne * cursorGlow * 0.16 * solidGoldScale;
+        color += mix(champagne, champagneBright, 0.45) * vRippleEnergy * (0.14 + fresnel * 0.28) * solidGoldScale;
+
+        // Topography Mode: crisp anti-aliased champagne contour lines + subtle coordinate grid
+        if (uTopographyMix > 0.005) {
+          float minorFreq = 7.5;
+          float minorCoord = vElevation * minorFreq;
+          float minorFw = max(fwidth(minorCoord), 0.0006);
+          float minorLine = 1.0 - smoothstep(0.0, minorFw * 1.45, abs(fract(minorCoord - 0.5) - 0.5));
+
+          float majorCoord = vElevation * (minorFreq * 0.25);
+          float majorFw = max(fwidth(majorCoord), 0.0006);
+          float majorLine = 1.0 - smoothstep(0.0, majorFw * 1.85, abs(fract(majorCoord - 0.5) - 0.5));
+
+          float gCoordX = vWorldPos.x * 0.5;
+          float gCoordZ = vWorldPos.z * 0.5;
+          float gx = 1.0 - smoothstep(0.0, max(fwidth(gCoordX), 0.0006) * 1.2, abs(fract(gCoordX - 0.5) - 0.5));
+          float gz = 1.0 - smoothstep(0.0, max(fwidth(gCoordZ), 0.0006) * 1.2, abs(fract(gCoordZ - 0.5) - 0.5));
+          float baseGrid = max(gx, gz) * 0.14;
+
+          vec3 topoColor =
+            mix(bronzeDeep, champagne, 0.65) * minorLine * 0.42 +
+            champagneBright * majorLine * 0.88 +
+            bronzeDeep * baseGrid;
+
+          color = mix(color, color * 0.52 + topoColor * (0.85 + uGoldIntensity * 0.3), uTopographyMix);
+        }
+
+        // Tone mapping & gamma to sRGB
+        color = acesToneMap(color);
+        vec3 srgb = pow(color, vec3(1.0 / 2.2));
+
+        // Seamless radial fade into CSS #08080a matte black backdrop
+        float radialDist = length(vWorldPos.xz);
+        float edgeFade = 1.0 - smoothstep(10.8, 17.6, radialDist);
+        vec3 bgSrgb = vec3(0.0314, 0.0314, 0.0392);
+        srgb = mix(bgSrgb, srgb, edgeFade);
+
+        gl_FragColor = vec4(srgb, 1.0);
+      }
+    `;
+
+    // Architectural Wireframe Overlay Fragment Shader
+    const wireFragmentShader = /* glsl */ `
+      uniform float uGoldIntensity;
+      uniform float uWireMix;
+
+      varying vec3 vWorldPos;
+      varying float vElevation;
+      varying float vRippleEnergy;
+
+      void main() {
+        float elev = smoothstep(-0.42, 0.68, vElevation);
+        vec3 dimBronze = vec3(0.42, 0.32, 0.18);
+        vec3 brightGold = vec3(0.96, 0.87, 0.70);
+        vec3 lineColor = mix(dimBronze, brightGold, clamp(elev * 0.85 + vRippleEnergy * 0.45, 0.0, 1.0));
+        lineColor *= clamp(0.65 + uGoldIntensity * 0.38, 0.5, 1.35);
+
+        float radialDist = length(vWorldPos.xz);
+        float edgeFade = 1.0 - smoothstep(10.5, 17.4, radialDist);
+        float alpha = (0.28 + elev * 0.52 + vRippleEnergy * 0.25) * edgeFade * uWireMix;
+
+        gl_FragColor = vec4(lineColor, clamp(alpha, 0.0, 0.96));
+      }
+    `;
+
+    // High-resolution surface plane (XZ horizontal)
+    const solidGeo = new THREE.PlaneGeometry(36, 36, 200, 200);
+    solidGeo.rotateX(-Math.PI / 2);
+
+    const solidMat = new THREE.ShaderMaterial({
+      uniforms: sharedUniforms,
+      vertexShader: waveVertexShader,
+      fragmentShader: solidFragmentShader,
+      extensions: { derivatives: true }
+    });
+
+    const solidMesh = new THREE.Mesh(solidGeo, solidMat);
+    scene.add(solidMesh);
+
+    // Lighter companion wireframe geometry for razor-sharp architectural lines
+    const wireGeo = new THREE.PlaneGeometry(36, 36, 84, 84);
+    wireGeo.rotateX(-Math.PI / 2);
+
+    const wireMat = new THREE.ShaderMaterial({
+      uniforms: sharedUniforms,
+      vertexShader: waveVertexShader,
+      fragmentShader: wireFragmentShader,
+      wireframe: true,
+      transparent: true,
+      depthWrite: false
+    });
+
+    const wireMesh = new THREE.Mesh(wireGeo, wireMat);
+    wireMesh.position.y = 0.014;
+    wireMesh.visible = false;
+    scene.add(wireMesh);
+
+    // Floating Champagne Gold Atmospheric Motes
+    const moteCount = 240;
+    const motePositions = new Float32Array(moteCount * 3);
+    const moteSeeds = new Float32Array(moteCount);
+    const moteSizes = new Float32Array(moteCount);
+
+    for (let i = 0; i < moteCount; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = Math.sqrt(Math.random()) * 16.5;
+      motePositions[i * 3 + 0] = Math.cos(angle) * radius;
+      motePositions[i * 3 + 1] = 0.4 + Math.random() * 6.2;
+      motePositions[i * 3 + 2] = Math.sin(angle) * radius;
+      moteSeeds[i] = Math.random() * Math.PI * 2;
+      moteSizes[i] = 1.0 + Math.random() * 2.4;
+    }
+
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute("position", new THREE.BufferAttribute(motePositions, 3));
+    moteGeo.setAttribute("aSeed", new THREE.BufferAttribute(moteSeeds, 1));
+    moteGeo.setAttribute("aSize", new THREE.BufferAttribute(moteSizes, 1));
+
+    const moteUniforms = {
+      uTime: { value: 0 },
+      uPixelRatio: { value: dpr }
+    };
+
+    const moteMat = new THREE.ShaderMaterial({
+      uniforms: moteUniforms,
+      vertexShader: /* glsl */ `
+        attribute float aSeed;
+        attribute float aSize;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying float vAlpha;
+
+        void main() {
+          vec3 p = position;
+          p.y += sin(uTime * 0.42 + aSeed) * 0.35;
+          p.x += cos(uTime * 0.25 + aSeed * 1.7) * 0.22;
+
+          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          gl_PointSize = clamp(aSize * uPixelRatio * (22.0 / max(-mvPosition.z, 1.0)), 1.0, 6.5);
+
+          float twinkle = 0.45 + 0.55 * sin(uTime * 1.15 + aSeed * 4.3);
+          float edge = 1.0 - smoothstep(10.0, 17.0, length(p.xz));
+          vAlpha = twinkle * edge * 0.42;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying float vAlpha;
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          if (d > 0.5) discard;
+          float soft = pow(1.0 - d * 2.0, 2.0);
+          gl_FragColor = vec4(0.91, 0.80, 0.60, soft * vAlpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+
+    const motes = new THREE.Points(moteGeo, moteMat);
+    scene.add(motes);
+
+    // Raycasting on horizontal reference plane y = 0
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    const waterPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const hitPoint = new THREE.Vector3();
+
+    let isPointerDown = false;
+    const pointerDownPos = new THREE.Vector2();
+
+    function spawnRipple(x, z, strength = 1.0) {
+      rippleArray[rippleCursor].set(x, z, simTime, strength);
+      rippleCursor = (rippleCursor + 1) % MAX_RIPPLES;
+    }
+
+    function projectPointer(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hit = raycaster.ray.intersectPlane(waterPlane, hitPoint);
+      if (hit && Math.hypot(hit.x, hit.z) < 16.0) {
+        return hit;
+      }
+      return null;
+    }
+
+    renderer.domElement.addEventListener("pointerdown", (e) => {
+      isPointerDown = true;
+      pointerDownPos.set(e.clientX, e.clientY);
+    });
+
+    renderer.domElement.addEventListener("pointerup", (e) => {
+      if (isPointerDown) {
+        const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        if (moved < 6) {
+          const hit = projectPointer(e.clientX, e.clientY);
+          if (hit) spawnRipple(hit.x, hit.z, 1.0);
+        }
+      }
+      isPointerDown = false;
+    });
+
+    renderer.domElement.addEventListener("pointermove", (e) => {
+      const hit = projectPointer(e.clientX, e.clientY);
+      if (!hit) {
+        sharedUniforms.uCursorActive.value = 0.0;
+        return;
+      }
+      sharedUniforms.uCursorPos.value.set(hit.x, hit.z);
+      sharedUniforms.uCursorActive.value = 1.0;
+
+      if (!isPointerDown && !isPaused) {
+        const now = performance.now();
+        const distMoved = Math.hypot(hit.x - lastEmitXZ.x, hit.z - lastEmitXZ.y);
+        if (now - lastRippleEmit > 82 && distMoved > 0.62) {
+          spawnRipple(hit.x, hit.z, 0.44);
+          lastRippleEmit = now;
+          lastEmitXZ.set(hit.x, hit.z);
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener("pointerleave", () => {
+      sharedUniforms.uCursorActive.value = 0.0;
+      isPointerDown = false;
+    });
+
+    // Helper: sync UI sliders cleanly
+    function setActivePresetUI(name) {
+      presetBtns.forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.preset === name);
+      });
+    }
+
+    function applyPreset(name) {
+      const p = PRESETS[name];
+      if (!p) return;
+      targetParams.height = p.height;
+      targetParams.speed = p.speed;
+      targetParams.windDeg = p.wind;
+      targetParams.gold = p.gold;
+
+      sliderHeight.value = p.height.toFixed(2);
+      sliderSpeed.value = p.speed.toFixed(2);
+      sliderWind.value = String(p.wind);
+      sliderGold.value = p.gold.toFixed(2);
+
+      valHeight.textContent = p.height.toFixed(2);
+      valSpeed.textContent = `${p.speed.toFixed(2)}x`;
+      valWind.textContent = `${p.wind}°`;
+      valGold.textContent = p.gold.toFixed(2);
+
+      setActivePresetUI(name);
+    }
+
+    function applyMode(name) {
+      const m = MODES[name];
+      if (!m) return;
+      targetParams.topo = m.topo;
+      targetParams.wire = m.wire;
+      modeBtns.forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mode === name);
+      });
+    }
+
+    // Bind UI Events
+    presetBtns.forEach((btn) => {
+      btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+    });
+
+    modeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => applyMode(btn.dataset.mode));
+    });
+
+    sliderHeight.addEventListener("input", () => {
+      targetParams.height = parseFloat(sliderHeight.value);
+      valHeight.textContent = targetParams.height.toFixed(2);
+      setActivePresetUI(null);
+    });
+
+    sliderSpeed.addEventListener("input", () => {
+      targetParams.speed = parseFloat(sliderSpeed.value);
+      valSpeed.textContent = `${targetParams.speed.toFixed(2)}x`;
+      setActivePresetUI(null);
+    });
+
+    sliderWind.addEventListener("input", () => {
+      targetParams.windDeg = parseFloat(sliderWind.value);
+      valWind.textContent = `${Math.round(targetParams.windDeg)}°`;
+      setActivePresetUI(null);
+    });
+
+    sliderGold.addEventListener("input", () => {
+      targetParams.gold = parseFloat(sliderGold.value);
+      valGold.textContent = targetParams.gold.toFixed(2);
+      setActivePresetUI(null);
+    });
+
+    btnPulse.addEventListener("click", () => {
+      spawnRipple(0, 0, 1.05);
+    });
+
+    function togglePause() {
+      isPaused = !isPaused;
+      btnPause.textContent = isPaused ? "Play" : "Pause";
+    }
+    btnPause.addEventListener("click", togglePause);
+
+    btnReset.addEventListener("click", () => {
+      applyPreset("swell");
+      applyMode("solid");
+      isPaused = false;
+      btnPause.textContent = "Pause";
+      camResetting = true;
+      spawnRipple(0, 0, 0.72);
+    });
+
+    function togglePanel() {
+      const collapsed = panelEl.classList.toggle("collapsed");
+      togglePanelBtn.setAttribute("aria-expanded", String(!collapsed));
+    }
+    togglePanelBtn.addEventListener("click", togglePanel);
+
+    // Keyboard shortcuts
+    window.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT") return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        togglePause();
+      } else if (e.key === "h" || e.key === "H") {
+        togglePanel();
+      } else if (e.key === "r" || e.key === "R") {
+        camResetting = true;
+      }
+    });
+
+    // Resize Handler
+    window.addEventListener("resize", () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const nextDpr = Math.min(window.devicePixelRatio, 2);
+
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(nextDpr);
+      renderer.setSize(w, h);
+      moteUniforms.uPixelRatio.value = nextDpr;
+    });
+
+    // Intro gentle opening ripple
+    spawnRipple(0, 0, 0.85);
+
+    // Animation Loop
+    const clock = new THREE.Clock();
+    let frameCount = 0;
+    let fpsTimer = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const lerpAlpha = Math.min(1, dt * 4.5);
+
+      // Smooth parameter interpolation
+      currentParams.height += (targetParams.height - currentParams.height) * lerpAlpha;
+      currentParams.speed += (targetParams.speed - currentParams.speed) * lerpAlpha;
+      currentParams.gold += (targetParams.gold - currentParams.gold) * lerpAlpha;
+      currentParams.topo += (targetParams.topo - currentParams.topo) * lerpAlpha;
+      currentParams.wire += (targetParams.wire - currentParams.wire) * lerpAlpha;
+
+      // Shortest-arc wind angle interpolation
+      const targetWindRad = THREE.MathUtils.degToRad(targetParams.windDeg);
+      let angleDiff = targetWindRad - currentParams.windRad;
+      angleDiff = ((angleDiff + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+      currentParams.windRad += angleDiff * lerpAlpha;
+
+      if (!isPaused) {
+        simTime += dt;
+        wavePhaseTime += dt * currentParams.speed;
+      }
+
+      // Smooth camera reset
+      if (camResetting) {
+        camera.position.lerp(INITIAL_CAM_POS, Math.min(1, dt * 5.0));
+        controls.target.lerp(INITIAL_TARGET, Math.min(1, dt * 5.0));
+        if (camera.position.distanceTo(INITIAL_CAM_POS) < 0.05) {
+          camera.position.copy(INITIAL_CAM_POS);
+          controls.target.copy(INITIAL_TARGET);
+          camResetting = false;
+        }
+      }
+
+      // Push uniforms
+      sharedUniforms.uTime.value = simTime;
+      sharedUniforms.uWaveTime.value = wavePhaseTime;
+      sharedUniforms.uHeight.value = currentParams.height;
+      sharedUniforms.uWindAngle.value = currentParams.windRad;
+      sharedUniforms.uGoldIntensity.value = currentParams.gold;
+      sharedUniforms.uTopographyMix.value = currentParams.topo;
+      sharedUniforms.uWireMix.value = currentParams.wire;
+      moteUniforms.uTime.value = simTime;
+
+      wireMesh.visible = currentParams.wire > 0.01;
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      // Update lightweight telemetry readout every 300ms
+      frameCount++;
+      fpsTimer += dt;
+      if (fpsTimer >= 0.3) {
+        const fps = Math.round(frameCount / fpsTimer);
+        let activeRipples = 0;
+        for (let i = 0; i < MAX_RIPPLES; i++) {
+          const r = rippleArray[i];
+          const age = simTime - r.z;
+          if (r.w > 0.001 && age >= 0 && age < 6.0) activeRipples++;
+        }
+        const estPeak = (currentParams.height * 0.874).toFixed(2);
+        statFps.textContent = String(fps);
+        statPeak.textContent = `${estPeak}m`;
+        statRipples.textContent = String(activeRipples);
+
+        frameCount = 0;
+        fpsTimer = 0;
+      }
+    }
+
+    animate();
+  </script>
+</body>
+</html>
